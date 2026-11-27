@@ -8,7 +8,7 @@ Midifan（音频制作与电脑音乐资讯网站）的第三方 Android 阅读�
 
 ## 安装
 
-在 [Releases](https://github.com/Catnip233/MDfan/releases) 下载 APK。需要 Android 7.0 或更高版本。目前提供调试构建。
+在 [Releases](https://github.com/Catnip233/MDfan/releases) 下载 APK。需要 Android 7.0 或更高版本。公开下载提供签名的 Release APK。开发调试请使用 Debug 构建。
 
 ## 构建
 
