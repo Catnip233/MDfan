@@ -749,6 +749,11 @@ class MainActivity : ComponentActivity() {
                             ReaderWordmark()
                             Text("版本 $version", color = MaterialTheme.colorScheme.onSurfaceVariant)
                             Text("开发者：Catnip233", color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            TextButton(onClick = {
+                                openExternal(Uri.parse("https://github.com/Catnip233/MDfan"))
+                            }, contentPadding = PaddingValues(0.dp)) {
+                                Text("github.com/Catnip233/MDfan")
+                            }
                         }
                     },
                     confirmButton = { TextButton({ showAbout = false }) { Text("关闭") } }

@@ -344,23 +344,38 @@
   const footer = document.querySelector('body > footer');
   if (footer) footer.style.setProperty('display', 'none', 'important');
 
+  function waitForRenderSlot() {
+    return new Promise(resolve => {
+      if (typeof requestIdleCallback === 'function') requestIdleCallback(resolve, { timeout: 160 });
+      else setTimeout(resolve, 0);
+    });
+  }
+
   async function load() {
     if (!next || loading) return;
     loading = true;
     observer.unobserve(status);
-    status.textContent = '加载下一页…';
+    if (status.getBoundingClientRect().top < innerHeight) status.textContent = '加载下一页…';
     try {
       const response = await fetch(next.href, { redirect: 'error' });
       if (!response.ok) throw new Error('Page request failed');
       const charset = /charset\s*=\s*["']?([\w-]+)/i.exec(response.headers.get('content-type') || '');
-      const html = new TextDecoder(charset?.[1] || document.characterSet).decode(await response.arrayBuffer());
-      const incoming = new DOMParser().parseFromString(html, 'text/html');
+      const encoded = await response.arrayBuffer();
+      await waitForRenderSlot();
+      // A template keeps the source page inert, including its ads and images.
+      const template = document.createElement('template');
+      const html = new TextDecoder(charset?.[1] || document.characterSet).decode(encoded);
+      const sections = html.match(/<section\b[^>]*class=["'][^"']*\b(?:news_row|product-grid|pagenum_row)\b[^"']*["'][^>]*>[\s\S]*?<\/section\s*>/gi);
+      template.innerHTML = sections?.length === 2 ? sections.join('') : html;
+      const incoming = template.content;
       const incomingList = incoming.querySelector(listSelector);
       if (!incomingList) throw new Error('Missing list');
       const more = followingPage(incoming.querySelector(pagerSelector), next);
       const fragment = document.createDocumentFragment();
-      for (const card of directCards(incomingList)) {
-        const rendered = renderCard(extractCard(card, next), false);
+      const cards = directCards(incomingList);
+      for (const [index, card] of cards.entries()) {
+        if (index % 4 === 0) await waitForRenderSlot();
+        const rendered = renderCard(extractCard(card, next), fragment.childElementCount < 3);
         if (rendered) fragment.appendChild(rendered);
       }
       if (!fragment.childElementCount) throw new Error('No new entries');
@@ -380,8 +395,16 @@
     if (next) observer.observe(status);
   }
 
-  const observer = new IntersectionObserver(entries => {
-    if (entries.some(entry => entry.isIntersecting)) load();
-  }, { rootMargin: '0px 0px 150px 0px' });
-  observer.observe(status);
+  // Keep multiple screens buffered so a fast fling rarely reaches the loading marker.
+  let observer;
+  function observeAhead() {
+    observer?.disconnect();
+    const distance = Math.max(1200, Math.round(window.innerHeight * 4));
+    observer = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) load();
+    }, { rootMargin: `0px 0px ${distance}px 0px` });
+    if (next && !loading && !status.querySelector('button')) observer.observe(status);
+  }
+  observeAhead();
+  window.addEventListener('resize', observeAhead);
 })();
