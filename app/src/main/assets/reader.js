@@ -79,6 +79,9 @@
     .mdfan-card-favorite:active, .mdfan-card-share:active { background: var(--feed-image); }
     .mdfan-card-favorite:focus-visible, .mdfan-card-share:focus-visible { outline: 2px solid var(--feed-accent); }
     @media (min-width: 690px) { .mdfan-feed { padding-inline: 16px; gap: 16px; } }
+    html[data-mdfan-tablet-landscape="true"] .mdfan-feed {
+      grid-template-columns: repeat(4, minmax(0, 1fr));
+    }
     .mdfan-feed-status { margin: 0; padding: 18px 12px; text-align: center;
       font: 14px system-ui, sans-serif; min-height: 20px; }
     .mdfan-feed-status button { font: inherit; padding: 8px 16px; }

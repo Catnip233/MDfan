@@ -391,8 +391,15 @@ class MainActivity : ComponentActivity() {
 
     private fun applyWebTheme(view: WebView, darkMode: Boolean) {
         val theme = if (darkMode) "dark" else "light"
+        val config = resources.configuration
+        val tabletLandscape = config.smallestScreenWidthDp >= 600 &&
+            config.orientation == Configuration.ORIENTATION_LANDSCAPE
         view.setBackgroundColor(android.graphics.Color.parseColor(if (darkMode) "#141218" else "#FFFFFF"))
-        view.evaluateJavascript("document.documentElement?.setAttribute('data-mdfan-theme', '$theme')", null)
+        view.evaluateJavascript(
+            "document.documentElement?.setAttribute('data-mdfan-theme', '$theme');" +
+                "document.documentElement?.setAttribute('data-mdfan-tablet-landscape', '$tabletLandscape');",
+            null
+        )
     }
 
     private fun installPullToRefresh(view: WebView) {
