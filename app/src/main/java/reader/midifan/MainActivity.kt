@@ -43,6 +43,7 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
@@ -61,16 +62,24 @@ import org.json.JSONObject
 import java.net.HttpURLConnection
 import java.net.URL
 
-private enum class Section(val label: String, val slug: String, val icon: ImageVector) {
+private enum class Section(val label: String, val slug: String, val icon: ImageVector?) {
     News("新闻", "news", Icons.Default.List),
     Hardware("硬件", "hardware", Icons.Default.Settings),
-    Software("软件", "software", Icons.Default.Favorite),
+    Software("软件", "software", null),
     Articles("技术", "article", Icons.Default.Build);
 
     val url get() = "https://m.midifan.com/$slug.php"
 }
 
+@Composable
+private fun SectionIcon(section: Section) {
+    val icon = section.icon
+    if (icon != null) Icon(icon, contentDescription = null)
+    else Icon(painterResource(R.drawable.ic_software), contentDescription = null)
+}
+
 private data class SavedArticle(val url: String, val title: String, val cover: String? = null)
+private data class CachedHeadline(val url: String, val title: String, val summary: String, val cover: String?)
 
 private enum class ReaderTheme(val label: String) {
     System("跟随系统"),
@@ -88,7 +97,7 @@ private fun ReaderWordmark(modifier: Modifier = Modifier) {
             append("MD")
         }
         withStyle(SpanStyle(color = colors.onSurfaceVariant, fontWeight = FontWeight.SemiBold)) {
-            append("fan")
+            append("Fan")
         }
     }
     Text(
@@ -135,6 +144,8 @@ class MainActivity : ComponentActivity() {
     private val readerScript by lazy { assets.open("reader.js").bufferedReader().use { it.readText() } }
     private var themeMode by mutableStateOf(ReaderTheme.System)
     private var savedArticles by mutableStateOf(emptyList<SavedArticle>())
+    private var cachedHeadlines by mutableStateOf(emptyList<CachedHeadline>())
+    private var hasShownPage by mutableStateOf(false)
     private lateinit var browser: WebView
     private var section by mutableStateOf(Section.News)
     private var canGoBack by mutableStateOf(false)
@@ -151,6 +162,7 @@ class MainActivity : ComponentActivity() {
         val storedTheme = preferences.getString("theme_mode", null)
         themeMode = ReaderTheme.entries.firstOrNull { it.name == storedTheme } ?: ReaderTheme.System
         savedArticles = readSavedArticles()
+        cachedHeadlines = decodeHeadlines(preferences.getString("cached_home", null))
         section = Section.entries.firstOrNull { it.name == savedInstanceState?.getString("section") }
             ?: Section.News
         browser = WebView(this).apply {
@@ -171,6 +183,8 @@ class MainActivity : ComponentActivity() {
             }
             webViewClient = object : WebViewClient() {
                 private var pageId = 0L
+                private var preparedPageId = -1L
+                private val pageTimer = android.os.Handler(android.os.Looper.getMainLooper())
 
                 private fun showPreparedPage(view: WebView, url: String) {
                     val uri = Uri.parse(url)
@@ -182,6 +196,7 @@ class MainActivity : ComponentActivity() {
                             override fun onComplete(requestId: Long) {
                                 if (requestId == pageId && !failed) {
                                     view.alpha = 1f
+                                    hasShownPage = true
                                     pullRefreshing = false
                                 }
                             }
@@ -194,12 +209,13 @@ class MainActivity : ComponentActivity() {
                     val uri = request.url
                     if (uri.scheme == "mdfan") {
                         val page = Uri.parse(view.url.orEmpty())
-                        if (uri.host == "favorite" && request.hasGesture() &&
+                        if (request.hasGesture() &&
                             page.scheme == "https" && page.host == "m.midifan.com" &&
                             Section.entries.any { page.path == "/${it.slug}.php" }) {
                             val url = articleAddress(uri.getQueryParameter("url").orEmpty())
                             val title = uri.getQueryParameter("title")?.trim()?.take(300)
-                            if (url != null && !title.isNullOrEmpty()) {
+                            if (url != null && uri.host == "share") shareArticle(url)
+                            if (url != null && uri.host == "favorite" && !title.isNullOrEmpty()) {
                                 val cover = coverAddress(uri.getQueryParameter("cover"))
                                 toggleSavedEntry(SavedArticle(url, title, cover))
                             }
@@ -218,16 +234,33 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun onPageStarted(view: WebView, url: String, favicon: android.graphics.Bitmap?) {
-                    pageId++
+                    val id = ++pageId
                     view.alpha = 0f
                     failed = false
                     currentUrl = url
                     pageProgress = 0
+                    pageTimer.postDelayed({
+                        if (!isDestroyed && id == pageId && view.alpha == 0f && !failed) {
+                            failed = true
+                            pullRefreshing = false
+                            view.stopLoading()
+                        }
+                    }, 15_000)
                 }
 
                 override fun onPageCommitVisible(view: WebView, url: String) {
                     if (view.url == url && url.startsWith("https://") && isMidifanHost(Uri.parse(url))) {
                         view.evaluateJavascript(READER_CHROME_SCRIPT, null)
+                        prepareWhenDomReady(view, url, pageId)
+                    }
+                }
+
+                private fun prepareWhenDomReady(view: WebView, url: String, id: Long) {
+                    if (isDestroyed || id != pageId || id == preparedPageId || failed) return
+                    view.evaluateJavascript("document.readyState !== 'loading'") { ready ->
+                        if (isDestroyed || id != pageId || id == preparedPageId || failed) return@evaluateJavascript
+                        if (ready == "true") preparePage(view, url)
+                        else pageTimer.postDelayed({ prepareWhenDomReady(view, url, id) }, 80)
                     }
                 }
 
@@ -243,8 +276,14 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {
+                    preparePage(view, url)
+                }
+
+                private fun preparePage(view: WebView, url: String) {
                     val uri = Uri.parse(url)
-                    if (view.url != url || uri.scheme != "https" || !isMidifanHost(uri)) return
+                    if (preparedPageId == pageId || failed || view.url != url ||
+                        uri.scheme != "https" || !isMidifanHost(uri)) return
+                    preparedPageId = pageId
                     view.evaluateJavascript(READER_CHROME_SCRIPT, null)
                     view.evaluateJavascript(
                         """
@@ -284,6 +323,18 @@ class MainActivity : ComponentActivity() {
                         null
                     )
                     view.evaluateJavascript(readerScript, null)
+                    if (url == Section.News.url) {
+                        val id = pageId
+                        view.evaluateJavascript("window.mdfanHomeSnapshot?.()") { result ->
+                            if (id == pageId) {
+                                val headlines = decodeHeadlines(result)
+                                if (headlines.isNotEmpty()) {
+                                    cachedHeadlines = headlines
+                                    preferences.edit().putString("cached_home", result).apply()
+                                }
+                            }
+                        }
+                    }
                     syncSavedWithFeed()
                     fillMissingCover(url)
                     val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
@@ -320,16 +371,20 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
+            var showStartup by remember { mutableStateOf(savedInstanceState == null) }
             val darkMode = themeMode.isDark(isSystemInDarkTheme())
             LaunchedEffect(darkMode) { applyWebTheme(browser, darkMode) }
             SideEffect {
                 val insets = androidx.core.view.WindowCompat.getInsetsController(window, window.decorView)
-                insets.isAppearanceLightStatusBars = !darkMode
-                insets.isAppearanceLightNavigationBars = !darkMode
+                insets.isAppearanceLightStatusBars = showStartup || !darkMode
+                insets.isAppearanceLightNavigationBars = showStartup || !darkMode
             }
             MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFFDEB8FF), primaryContainer = Color(0xFF49305F), onPrimaryContainer = Color(0xFFF4E5FF), secondaryContainer = Color(0xFF463452), onSecondaryContainer = Color(0xFFF4E5FF), tertiary = Color(0xFFFFBD72), surface = Color(0xFF1B1423), background = Color(0xFF1B1423), surfaceContainer = Color(0xFF292032))
                 else lightColorScheme(primary = Color(0xFF513070), primaryContainer = Color(0xFFF0E3FB), onPrimaryContainer = Color(0xFF33164D), secondaryContainer = Color(0xFFEDDEF7), onSecondaryContainer = Color(0xFF38234A), tertiary = Color(0xFF945005), surface = Color(0xFFFFF8F4), background = Color(0xFFFFF8F4), surfaceContainer = Color(0xFFF7EDF8))) {
-                Reader()
+                Box(Modifier.fillMaxSize()) {
+                    Reader()
+                    if (showStartup) StartupAnimation { showStartup = false }
+                }
             }
         }
     }
@@ -397,6 +452,14 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    private fun shareArticle(url: String) {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, url)
+        }
+        startActivity(Intent.createChooser(send, "分享文章"))
+    }
+
     private fun choose(item: Section) {
         section = item
         if (browser.url != item.url || failed) browser.loadUrl(item.url)
@@ -420,6 +483,51 @@ class MainActivity : ComponentActivity() {
             val title = item.optString("title").trim().ifEmpty { return@mapNotNull null }
             SavedArticle(url, title, coverAddress(item.optString("cover")))
         }.distinctBy { it.url }
+    }
+
+    private fun decodeHeadlines(json: String?): List<CachedHeadline> {
+        val array = runCatching { JSONArray(json) }.getOrNull() ?: return emptyList()
+        return (0 until minOf(array.length(), 8)).mapNotNull { index ->
+            val item = array.optJSONObject(index) ?: return@mapNotNull null
+            val url = articleAddress(item.optString("url")) ?: return@mapNotNull null
+            val title = item.optString("title").trim().take(300)
+            if (title.isEmpty()) return@mapNotNull null
+            CachedHeadline(url, title, item.optString("summary").take(500), coverAddress(item.optString("cover")))
+        }.distinctBy { it.url }
+    }
+
+    @Composable
+    private fun CachedHome(onOpen: (String) -> Unit) {
+        Surface(Modifier.fillMaxSize()) {
+            LazyColumn(
+                contentPadding = PaddingValues(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                item {
+                    Text(
+                        if (failed) "正在显示上次内容 · 点右上角重试" else "正在显示上次内容 · 更新中",
+                        Modifier.padding(horizontal = 4.dp),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        style = MaterialTheme.typography.labelMedium
+                    )
+                }
+                items(cachedHeadlines, key = { it.url }) { item ->
+                    Card(onClick = { onOpen(item.url) }, modifier = Modifier.fillMaxWidth()) {
+                        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                            SavedCover(item.cover)
+                            Column(Modifier.weight(1f)) {
+                                Text(item.title, style = MaterialTheme.typography.titleMedium)
+                                if (item.summary.isNotEmpty()) {
+                                    Text(item.summary, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        style = MaterialTheme.typography.bodySmall)
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
     }
 
     private fun updateSavedArticles(articles: List<SavedArticle>) {
@@ -621,16 +729,7 @@ class MainActivity : ComponentActivity() {
                             IconButton({ browser.reload() }) {
                                 Icon(Icons.Default.Refresh, "刷新")
                             }
-                            IconButton(
-                                onClick = {
-                                    val send = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, currentUrl)
-                                    }
-                                    startActivity(Intent.createChooser(send, "分享网页"))
-                                },
-                                enabled = currentUrl.startsWith("https://") && isMidifanHost(Uri.parse(currentUrl))
-                            ) {
+                            if (articleUrl != null) IconButton({ shareArticle(articleUrl) }) {
                                 Icon(Icons.Default.Share, "分享")
                             }
                             }
@@ -642,7 +741,7 @@ class MainActivity : ComponentActivity() {
                         Section.entries.forEach { item ->
                             NavigationBarItem(
                                 selected = section == item, onClick = { choose(item) },
-                                icon = { Icon(item.icon, null) }, label = { Text(item.label) }
+                                icon = { SectionIcon(item) }, label = { Text(item.label) }
                             )
                         }
                     }
@@ -653,7 +752,7 @@ class MainActivity : ComponentActivity() {
                         Section.entries.forEach { item ->
                             NavigationRailItem(
                                 selected = section == item, onClick = { choose(item) },
-                                icon = { Icon(item.icon, null) }, label = { Text(item.label) }
+                                icon = { SectionIcon(item) }, label = { Text(item.label) }
                             )
                         }
                     }
@@ -705,6 +804,9 @@ class MainActivity : ComponentActivity() {
                                     Button({ browser.reload() }) { Text("重试") }
                                 }
                             }
+                        }
+                        if (!hasShownPage && currentUrl == Section.News.url && cachedHeadlines.isNotEmpty()) {
+                            CachedHome { url -> browser.loadUrl(url) }
                         }
                         if (showSaved) SavedArticlesScreen { article ->
                             showSaved = false

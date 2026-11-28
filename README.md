@@ -1,4 +1,4 @@
-# MDfan
+# MDFan
 
 Midifan（音频制作与电脑音乐资讯网站）的第三方 Android 阅读器，由 Catnip233 开发。文章和图片从 Midifan 在线加载。
 
@@ -18,4 +18,4 @@ Midifan（音频制作与电脑音乐资讯网站）的第三方 Android 阅读�
 .\gradlew.bat assembleDebug
 ```
 
-MDfan 与 Midifan 官方无隶属关系。网站内容和商标归各自权利人所有。
+MDFan 与 Midifan 官方无隶属关系。网站内容和商标归各自权利人所有。

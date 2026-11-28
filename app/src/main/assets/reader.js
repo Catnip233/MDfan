@@ -66,17 +66,18 @@
       display: block; color: var(--feed-subtle); font-size: 12px; line-height: 1.4;
     }
     .mdfan-card-context { margin-bottom: 5px; }
-    .mdfan-card-meta { position: absolute; left: 13px; right: 56px; bottom: 15px; }
+    .mdfan-card-meta { position: absolute; left: 13px; right: 105px; bottom: 15px; }
     .mdfan-card-price { color: var(--feed-accent); font-weight: 650; }
-    .mdfan-card-favorite {
+    .mdfan-card-favorite, .mdfan-card-share {
       position: absolute; right: 5px; bottom: 3px; width: 48px; height: 48px;
       border: 0; border-radius: 100%; color: var(--feed-accent); background: transparent;
       display: grid; place-items: center; padding: 0; cursor: pointer; touch-action: manipulation;
     }
-    .mdfan-card-favorite > svg { width: 22px; height: 22px; fill: none; }
+    .mdfan-card-share { right: 53px; }
+    .mdfan-card-favorite > svg, .mdfan-card-share > svg { width: 22px; height: 22px; fill: none; }
     .mdfan-card-favorite[aria-pressed="true"] > svg { fill: currentColor; }
-    .mdfan-card-favorite:active { background: var(--feed-image); }
-    .mdfan-card-favorite:focus-visible { outline: 2px solid var(--feed-accent); }
+    .mdfan-card-favorite:active, .mdfan-card-share:active { background: var(--feed-image); }
+    .mdfan-card-favorite:focus-visible, .mdfan-card-share:focus-visible { outline: 2px solid var(--feed-accent); }
     @media (min-width: 690px) { .mdfan-feed { padding-inline: 16px; gap: 16px; } }
     .mdfan-feed-status { margin: 0; padding: 18px 12px; text-align: center;
       font: 14px system-ui, sans-serif; min-height: 20px; }
@@ -107,8 +108,19 @@
       --reader-divider: #4c4653;
       --reader-link: #deb8ff;
     }
+    html[data-mdfan-layout="article"], html[data-mdfan-layout="article"] body {
+      max-width: 100%;
+      overflow-x: hidden;
+      overflow-x: clip;
+    }
     html[data-mdfan-layout="article"] body > .wrap {
+      box-sizing: border-box; width: 100% !important;
       max-width: 800px !important; margin: 0 auto !important;
+      overflow: hidden;
+    }
+    html[data-mdfan-layout="article"] .feature-slides,
+    html[data-mdfan-layout="article"] .flex-viewport {
+      max-width: 100%; min-width: 0; overflow: hidden;
     }
     html[data-mdfan-layout="article"] .page-content.article {
       box-sizing: border-box; width: 100% !important; max-width: 760px !important;
@@ -268,10 +280,25 @@
       action.search = new URLSearchParams({ url: button.dataset.url, title, cover }).toString();
       location.href = action.href;
     });
+    const share = document.createElement('button');
+    share.type = 'button';
+    share.className = 'mdfan-card-share';
+    share.setAttribute('aria-label', '分享文章');
+    const shareIcon = document.createElementNS(svg.namespaceURI, 'svg');
+    shareIcon.setAttribute('viewBox', '0 0 24 24');
+    shareIcon.setAttribute('aria-hidden', 'true');
+    const sharePath = document.createElementNS(svg.namespaceURI, 'path');
+    sharePath.setAttribute('fill', 'currentColor');
+    sharePath.setAttribute('d', 'M18 16a3 3 0 0 0-2.4 1.2L8.9 13.3a3.1 3.1 0 0 0 0-2.6l6.7-3.9A3 3 0 1 0 15 5c0 .2 0 .4.1.6L8.3 9.5a3 3 0 1 0 0 5l6.8 4a3 3 0 1 0 2.9-2.5Z');
+    shareIcon.appendChild(sharePath);
+    share.appendChild(shareIcon);
+    share.addEventListener('click', () => {
+      location.href = 'mdfan://share?url=' + encodeURIComponent(button.dataset.url);
+    });
     const shell = document.createElement('div');
     shell.className = 'mdfan-card-shell';
     shell.dataset.articleUrl = url.href;
-    shell.append(card, button);
+    shell.append(card, share, button);
     seen.add(url.href);
     renderedCards.push(data);
     return shell;
@@ -295,6 +322,7 @@
   if (!list.childElementCount) return;
   originalList.replaceWith(list);
   root.dataset.mdfanLayout = 'feed';
+  window.mdfanHomeSnapshot = () => renderedCards.slice(0, 8);
 
   const pageNumber = url => Number(url.searchParams.get('page') || '1');
 
