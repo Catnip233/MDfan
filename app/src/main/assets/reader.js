@@ -9,21 +9,21 @@
   const style = document.createElement('style');
   style.textContent = `
     html[data-mdfan-layout="feed"] {
-      --feed-canvas: #f5f1f8;
+      --feed-canvas: #fff8f4;
       --feed-card: #fff;
       --feed-border: #e9e2ed;
       --feed-title: #24202a;
       --feed-subtle: #5f5966;
-      --feed-accent: #5e408c;
-      --feed-image: #eeebf0;
+      --feed-accent: #513070;
+      --feed-image: #f4eaf0;
     }
     html[data-mdfan-layout="feed"][data-mdfan-theme="dark"] {
-      --feed-canvas: #141218;
-      --feed-card: #221e29;
+      --feed-canvas: #1b1423;
+      --feed-card: #292032;
       --feed-border: #3c3446;
       --feed-title: #f1eaf5;
       --feed-subtle: #c8bece;
-      --feed-accent: #dfbaff;
+      --feed-accent: #deb8ff;
       --feed-image: #302a37;
     }
     html[data-mdfan-layout="feed"] body { background: var(--feed-canvas) !important; }
@@ -82,17 +82,17 @@
       font: 14px system-ui, sans-serif; min-height: 20px; }
     .mdfan-feed-status button { font: inherit; padding: 8px 16px; }
     html[data-mdfan-theme="dark"], html[data-mdfan-theme="dark"] body {
-      color-scheme: dark; color: #e9e4ed !important; background: #141218 !important;
+      color-scheme: dark; color: #e9e4ed !important; background: #1b1423 !important;
     }
     html[data-mdfan-theme="dark"] :is(main, .content, .news_row, .product-grid, .product-item,
       .feature-news, .product-item .detail, .article-body, .news-body, .article-content) {
-      color: #e9e4ed !important; background-color: #141218 !important;
+      color: #e9e4ed !important; background-color: #1b1423 !important;
       border-color: #4c4653 !important;
     }
     html[data-mdfan-theme="dark"] :is(h1,h2,h3,h4,h5,p,li,td,blockquote,.title,.summary) {
       color: #e9e4ed !important;
     }
-    html[data-mdfan-theme="dark"] :is(a,.price) { color: #dfbaff !important; }
+    html[data-mdfan-theme="dark"] :is(a,.price) { color: #deb8ff !important; }
     html[data-mdfan-theme="dark"] :is(.meta,.meta span,.time,.comment) { color: #c6bfcc !important; }
 
     html[data-mdfan-layout="article"] {
@@ -105,7 +105,7 @@
       --reader-text: #e9e4ed;
       --reader-muted: #c6bfcc;
       --reader-divider: #4c4653;
-      --reader-link: #dfbaff;
+      --reader-link: #deb8ff;
     }
     html[data-mdfan-layout="article"] body > .wrap {
       max-width: 800px !important; margin: 0 auto !important;

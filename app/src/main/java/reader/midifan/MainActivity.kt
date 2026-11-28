@@ -65,7 +65,7 @@ private enum class Section(val label: String, val slug: String, val icon: ImageV
     News("新闻", "news", Icons.Default.List),
     Hardware("硬件", "hardware", Icons.Default.Settings),
     Software("软件", "software", Icons.Default.Favorite),
-    Articles("技术", "article", Icons.Default.Info);
+    Articles("技术", "article", Icons.Default.Build);
 
     val url get() = "https://m.midifan.com/$slug.php"
 }
@@ -327,8 +327,8 @@ class MainActivity : ComponentActivity() {
                 insets.isAppearanceLightStatusBars = !darkMode
                 insets.isAppearanceLightNavigationBars = !darkMode
             }
-            MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFF87E2D8))
-                else lightColorScheme(primary = Color(0xFF14665F))) {
+            MaterialTheme(colorScheme = if (darkMode) darkColorScheme(primary = Color(0xFFDEB8FF), primaryContainer = Color(0xFF49305F), onPrimaryContainer = Color(0xFFF4E5FF), secondaryContainer = Color(0xFF463452), onSecondaryContainer = Color(0xFFF4E5FF), tertiary = Color(0xFFFFBD72), surface = Color(0xFF1B1423), background = Color(0xFF1B1423), surfaceContainer = Color(0xFF292032))
+                else lightColorScheme(primary = Color(0xFF513070), primaryContainer = Color(0xFFF0E3FB), onPrimaryContainer = Color(0xFF33164D), secondaryContainer = Color(0xFFEDDEF7), onSecondaryContainer = Color(0xFF38234A), tertiary = Color(0xFF945005), surface = Color(0xFFFFF8F4), background = Color(0xFFFFF8F4), surfaceContainer = Color(0xFFF7EDF8))) {
                 Reader()
             }
         }
