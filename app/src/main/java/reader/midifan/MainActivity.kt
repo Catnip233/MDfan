@@ -176,11 +176,14 @@ class MainActivity : ComponentActivity() {
                     val uri = Uri.parse(url)
                     if (uri.scheme != "https" || !isMidifanHost(uri) || view.url != url) return
                     val id = pageId
-                    view.evaluateJavascript(READER_CHROME_SCRIPT) { result ->
+                    view.evaluateJavascript("true") { result ->
                         if (result != "true" || id != pageId) return@evaluateJavascript
                         view.postVisualStateCallback(id, object : WebView.VisualStateCallback() {
                             override fun onComplete(requestId: Long) {
-                                if (requestId == pageId && !failed) view.alpha = 1f
+                                if (requestId == pageId && !failed) {
+                                    view.alpha = 1f
+                                    pullRefreshing = false
+                                }
                             }
                         })
                     }
@@ -223,7 +226,9 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun onPageCommitVisible(view: WebView, url: String) {
-                    showPreparedPage(view, url)
+                    if (view.url == url && url.startsWith("https://") && isMidifanHost(Uri.parse(url))) {
+                        view.evaluateJavascript(READER_CHROME_SCRIPT, null)
+                    }
                 }
 
                 override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
@@ -238,10 +243,9 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun onPageFinished(view: WebView, url: String) {
-                    pullRefreshing = false
                     val uri = Uri.parse(url)
-                    if (uri.scheme != "https" || !isMidifanHost(uri)) return
-                    showPreparedPage(view, url)
+                    if (view.url != url || uri.scheme != "https" || !isMidifanHost(uri)) return
+                    view.evaluateJavascript(READER_CHROME_SCRIPT, null)
                     view.evaluateJavascript(
                         """
                         (() => {
@@ -285,6 +289,7 @@ class MainActivity : ComponentActivity() {
                     val systemDark = (resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK) ==
                         Configuration.UI_MODE_NIGHT_YES
                     applyWebTheme(view, themeMode.isDark(systemDark))
+                    showPreparedPage(view, url)
                 }
 
                 override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -295,7 +300,10 @@ class MainActivity : ComponentActivity() {
                 }
 
                 override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
-                    if (request.isForMainFrame) failed = true
+                    if (request.isForMainFrame) {
+                        failed = true
+                        pullRefreshing = false
+                    }
                 }
             }
             setDownloadListener { url, _, _, _, _ ->
