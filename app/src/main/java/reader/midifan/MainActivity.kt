@@ -30,26 +30,32 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.selection.selectable
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -64,7 +70,7 @@ import java.net.URL
 
 private enum class Section(val label: String, val slug: String, val icon: ImageVector?) {
     News("新闻", "news", Icons.Default.List),
-    Hardware("硬件", "hardware", Icons.Default.Settings),
+    Hardware("硬件", "hardware", null),
     Software("软件", "software", null),
     Articles("技术", "article", Icons.Default.Build);
 
@@ -75,7 +81,10 @@ private enum class Section(val label: String, val slug: String, val icon: ImageV
 private fun SectionIcon(section: Section) {
     val icon = section.icon
     if (icon != null) Icon(icon, contentDescription = null)
-    else Icon(painterResource(R.drawable.ic_software), contentDescription = null)
+    else Icon(
+        painterResource(if (section == Section.Hardware) R.drawable.ic_hardware else R.drawable.ic_software),
+        contentDescription = null
+    )
 }
 
 private data class SavedArticle(val url: String, val title: String, val cover: String? = null)
@@ -472,6 +481,28 @@ class MainActivity : ComponentActivity() {
         if (browser.url != item.url || failed) browser.loadUrl(item.url)
     }
 
+    private fun searchSite(item: Section, term: String) {
+        val keyword = java.net.URLEncoder.encode(term.trim(), "GBK")
+        section = item
+        browser.loadUrl("${item.url}?key=$keyword")
+    }
+
+    private var lastSectionTap: Section? = null
+    private var lastSectionTapAt = 0L
+
+    private fun onSectionTap(item: Section) {
+        val now = android.os.SystemClock.uptimeMillis()
+        val doubleTap = section == item && lastSectionTap == item &&
+            now - lastSectionTapAt <= android.view.ViewConfiguration.getDoubleTapTimeout()
+        lastSectionTap = if (doubleTap) null else item
+        lastSectionTapAt = now
+        if (doubleTap && browser.url == item.url && !failed) {
+            browser.evaluateJavascript("window.scrollTo({top:0,left:0,behavior:'smooth'})", null)
+        } else {
+            choose(item)
+        }
+    }
+
     private fun articleAddress(url: String): String? {
         val uri = Uri.parse(url)
         if (uri.scheme != "https" || uri.host != "m.midifan.com") return null
@@ -654,6 +685,15 @@ class MainActivity : ComponentActivity() {
     @Composable
     private fun Reader() {
         var showSettings by rememberSaveable { mutableStateOf(false) }
+        var showSearch by rememberSaveable { mutableStateOf(false) }
+        var searchText by rememberSaveable { mutableStateOf("") }
+        var searchSection by rememberSaveable { mutableStateOf(Section.News) }
+        val submitSearch: () -> Unit = {
+            if (searchText.isNotBlank()) {
+                showSearch = false
+                searchSite(searchSection, searchText)
+            }
+        }
         var showAbout by rememberSaveable { mutableStateOf(false) }
         var showSaved by rememberSaveable { mutableStateOf(false) }
         val drawer = rememberDrawerState(DrawerValue.Closed)
@@ -720,11 +760,6 @@ class MainActivity : ComponentActivity() {
                                 IconButton({ scope.launch { drawer.open() } }) {
                                     Icon(Icons.Default.Menu, "打开侧边菜单")
                                 }
-                                if (showSaved || canGoBack) IconButton({
-                                    if (showSaved) showSaved = false else browser.goBack()
-                                }) {
-                                    Icon(Icons.AutoMirrored.Filled.ArrowBack, "返回")
-                                }
                             }
                         },
                         actions = {
@@ -733,8 +768,11 @@ class MainActivity : ComponentActivity() {
                                 Icon(if (isSaved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
                                     if (isSaved) "取消收藏" else "收藏文章")
                             }
-                            IconButton({ browser.reload() }) {
-                                Icon(Icons.Default.Refresh, "刷新")
+                            IconButton({
+                                searchSection = section
+                                showSearch = true
+                            }) {
+                                Icon(Icons.Default.Search, "全站搜索")
                             }
                             if (articleUrl != null) IconButton({ shareArticle(articleUrl) }) {
                                 Icon(Icons.Default.Share, "分享")
@@ -747,7 +785,7 @@ class MainActivity : ComponentActivity() {
                     if (!wide && !showSaved) NavigationBar {
                         Section.entries.forEach { item ->
                             NavigationBarItem(
-                                selected = section == item, onClick = { choose(item) },
+                                selected = section == item, onClick = { onSectionTap(item) },
                                 icon = { SectionIcon(item) }, label = { Text(item.label) }
                             )
                         }
@@ -758,7 +796,7 @@ class MainActivity : ComponentActivity() {
                     if (wide && !showSaved) NavigationRail {
                         Section.entries.forEach { item ->
                             NavigationRailItem(
-                                selected = section == item, onClick = { choose(item) },
+                                selected = section == item, onClick = { onSectionTap(item) },
                                 icon = { SectionIcon(item) }, label = { Text(item.label) }
                             )
                         }
@@ -830,6 +868,48 @@ class MainActivity : ComponentActivity() {
                 title = { Text("无法打开链接") },
                 text = { Text("系统没有可处理此链接的应用。") },
                 confirmButton = { TextButton({ openFailed = false }) { Text("关闭") } }
+            )
+            if (showSearch) AlertDialog(
+                onDismissRequest = { showSearch = false },
+                title = { Text("全站搜索") },
+                text = {
+                    val keywordFocus = remember { FocusRequester() }
+                    val keyboard = LocalSoftwareKeyboardController.current
+                    val windowFocused = LocalWindowInfo.current.isWindowFocused
+                    LaunchedEffect(windowFocused) {
+                        if (windowFocused) {
+                            keywordFocus.requestFocus()
+                            withFrameNanos { }
+                            keyboard?.show()
+                        }
+                    }
+                    Column {
+                        Section.entries.chunked(2).forEach { row ->
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                row.forEach { item ->
+                                    FilterChip(
+                                        selected = searchSection == item,
+                                        onClick = { searchSection = item },
+                                        label = { Text(item.label) }
+                                    )
+                                }
+                            }
+                        }
+                        OutlinedTextField(
+                            value = searchText,
+                            onValueChange = { if (it.length <= 100) searchText = it },
+                            label = { Text("关键词") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                            keyboardActions = KeyboardActions(onSearch = { submitSearch() }),
+                            modifier = Modifier.fillMaxWidth().focusRequester(keywordFocus)
+                        )
+                    }
+                },
+                dismissButton = { TextButton({ showSearch = false }) { Text("取消") } },
+                confirmButton = {
+                    TextButton(onClick = submitSearch, enabled = searchText.isNotBlank()) { Text("搜索") }
+                }
             )
             if (showSettings) AlertDialog(
                 onDismissRequest = { showSettings = false },

@@ -334,7 +334,14 @@
     for (const link of pagination.querySelectorAll('a[href]')) {
       const candidate = new URL(link.getAttribute('href'), current);
       if (candidate.origin === current.origin && candidate.pathname === current.pathname &&
-          pageNumber(candidate) === pageNumber(current) + 1) return candidate;
+          pageNumber(candidate) === pageNumber(current) + 1) {
+        const rawKey = /(?:^|[?&])key=([^&]*)/.exec(current.search)?.[1];
+        if (rawKey !== undefined) {
+          const fields = candidate.search.slice(1).split('&').filter(field => !field.startsWith('key='));
+          candidate.search = [...fields, 'key=' + rawKey].join('&');
+        }
+        return candidate;
+      }
     }
     return null;
   }

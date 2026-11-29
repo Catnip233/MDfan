@@ -9,8 +9,8 @@ android {
         applicationId 'reader.midifan'
         minSdk 24
         targetSdk 36
-        versionCode 41
-        versionName '1.0.40'
+        versionCode 46
+        versionName '1.0.45'
     }
     buildFeatures { compose true }
 }
