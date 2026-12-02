@@ -127,7 +127,7 @@
     }
     html[data-mdfan-layout="article"] .page-content.article {
       box-sizing: border-box; width: 100% !important; max-width: 760px !important;
-      margin: 0 auto !important; padding: 20px clamp(12px, 3.3vw, 24px) 32px !important;
+      margin: 0 auto !important; padding: 20px clamp(20px, 6.15vw, 32px) 32px !important;
     }
     html[data-mdfan-layout="article"] .page-content.article .main-content {
       box-sizing: border-box; width: 100% !important; padding: 0 !important;

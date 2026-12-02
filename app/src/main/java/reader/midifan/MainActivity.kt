@@ -764,25 +764,51 @@ class MainActivity : ComponentActivity() {
                         },
                         actions = {
                             if (!showSaved) {
-                            if (articleUrl != null && !failed) IconButton({ toggleSavedArticle(articleUrl) }) {
-                                Icon(if (isSaved) Icons.Default.Favorite else Icons.Default.FavoriteBorder,
-                                    if (isSaved) "取消收藏" else "收藏文章")
-                            }
                             IconButton({
                                 searchSection = section
                                 showSearch = true
                             }) {
                                 Icon(Icons.Default.Search, "全站搜索")
                             }
-                            if (articleUrl != null) IconButton({ shareArticle(articleUrl) }) {
-                                Icon(Icons.Default.Share, "分享")
-                            }
                             }
                         }
                     )
                 },
                 bottomBar = {
-                    if (!wide && !showSaved) NavigationBar {
+                    if (!showSaved && articleUrl != null) {
+                        Surface(color = MaterialTheme.colorScheme.surface) {
+                            Column {
+                                HorizontalDivider()
+                                Row(
+                                    Modifier.fillMaxWidth().navigationBarsPadding()
+                                        .padding(horizontal = 20.dp, vertical = 8.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                ) {
+                                    FilledTonalButton(
+                                        onClick = { toggleSavedArticle(articleUrl) },
+                                        enabled = !failed,
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                    ) {
+                                        Icon(if (isSaved) Icons.Default.Favorite else Icons.Default.FavoriteBorder, null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(if (isSaved) "已收藏" else "收藏")
+                                    }
+                                    Button(
+                                        onClick = { shareArticle(articleUrl) },
+                                        modifier = Modifier.weight(1f).heightIn(min = 48.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = MaterialTheme.colorScheme.surfaceContainerLowest,
+                                            contentColor = MaterialTheme.colorScheme.primary
+                                        )
+                                    ) {
+                                        Icon(Icons.Default.Share, null)
+                                        Spacer(Modifier.width(8.dp))
+                                        Text("转发")
+                                    }
+                                }
+                            }
+                        }
+                    } else if (!wide && !showSaved) NavigationBar {
                         Section.entries.forEach { item ->
                             NavigationBarItem(
                                 selected = section == item, onClick = { onSectionTap(item) },
@@ -793,7 +819,7 @@ class MainActivity : ComponentActivity() {
                 }
             ) { insets ->
                 Row(Modifier.fillMaxSize().padding(insets)) {
-                    if (wide && !showSaved) NavigationRail {
+                    if (wide && !showSaved && articleUrl == null) NavigationRail {
                         Section.entries.forEach { item ->
                             NavigationRailItem(
                                 selected = section == item, onClick = { onSectionTap(item) },
